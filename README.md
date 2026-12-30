@@ -1,1 +1,22 @@
-IyBLaW5vCgpGaWxtZGF0ZW4gdW5kIFNjaGVtYSBmw7xyIGRpZSBTdXBhYmFzZS1UYWJlbGxlIGBwdWJsaWMubW92aWVzYC4KCiMjIFRhYmVsbGVuLVNjaGVtYTogYHB1YmxpYy5tb3ZpZXNgCgpgYGBzcWwKY3JlYXRlIHRhYmxlIHB1YmxpYy5tb3ZpZXMgKAogIGlkIGJpZ3NlcmlhbCBub3QgbnVsbCwKICB0aXRsZSB0ZXh0IG5vdCBudWxsLAogIGRpcmVjdG9yIHRleHQgbnVsbCwKICB5ZWFyIGludGVnZXIgbnVsbCwKICBnZW5yZSB0ZXh0IG51bGwsCiAgcmF0aW5nIG51bWVyaWMoMywgMSkgbnVsbCwKICBsaW5rIHRleHQgbnVsbCwKICBjb25zdHJhaW50IG1vdmllc19wa2V5IHByaW1hcnkga2V5IChpZCkKKSBUQUJMRVNQQUNFIHBnX2RlZmF1bHQ7CmBgYAoKIyMgVmVyd2VuZHVuZwoKSW5oYWx0IHZvbiBbbW92aWVzLnNxbF0oLi9tb3ZpZXMuc3FsKSBpbSBTdXBhYmFzZSBTUUwgRWRpdG9yIGF1c2bDvGhyZW4sIHVtIGRpZSBGaWxtZSBlaW56dWbDvGdlbi4K
+# Kino
+
+Filmdaten und Schema für die Supabase-Tabelle `public.movies`.
+
+## Tabellen-Schema: `public.movies`
+
+```sql
+create table public.movies (
+  id bigserial not null,
+  title text not null,
+  director text null,
+  year integer null,
+  genre text null,
+  rating numeric(3, 1) null,
+  link text null,
+  constraint movies_pkey primary key (id)
+) TABLESPACE pg_default;
+```
+
+## Verwendung
+
+Inhalt von [movies.sql](./movies.sql) im Supabase SQL Editor ausführen, um die Filme einzufügen.
