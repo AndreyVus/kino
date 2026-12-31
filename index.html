@@ -40,18 +40,30 @@
 <script>
 const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
-const LIMIT = 100;
+const PAGE_SIZE = 1000;   // alles laden, seitenweise
+const SHOW_MAX = 100;     // Suche/Anzeige: erste 100 Treffer
 let movies = [];
+
+async function loadAll() {
+  let offset = 0;
+  while (true) {
+    const res = await fetch(
+      SUPABASE_URL + '/rest/v1/movies?select=*&order=year.desc,title.asc&limit=' + PAGE_SIZE + '&offset=' + offset,
+      { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY } }
+    );
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const batch = await res.json();
+    if (!Array.isArray(batch)) throw new Error('Unerwartete Antwort');
+    movies = movies.concat(batch);
+    if (batch.length < PAGE_SIZE) break;
+    offset += PAGE_SIZE;
+  }
+}
 
 async function load() {
   try {
-    const res = await fetch(SUPABASE_URL + '/rest/v1/movies?select=*&order=year.desc,title.asc&limit=' + LIMIT, {
-      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
-    });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    movies = await res.json();
-    if (!Array.isArray(movies)) throw new Error('Unerwartete Antwort');
-    setStatus(movies.length + ' von ' + LIMIT + ' Filmen geladen');
+    await loadAll();
+    setStatus(movies.length + ' Filme geladen (Anzeige: max. ' + SHOW_MAX + ')');
     render('');
   } catch (err) {
     setStatus('Fehler beim Laden der Filme: ' + err.message, true);
@@ -72,9 +84,11 @@ function esc(s) {
 
 function render(q) {
   q = q.trim().toLowerCase();
-  const list = q ? movies.filter(m =>
+  let list = q ? movies.filter(m =>
     [m.title, m.director, m.genre].some(v => String(v ?? '').toLowerCase().includes(q))
   ) : movies;
+  const total = list.length;
+  list = list.slice(0, SHOW_MAX);
   document.getElementById('rows').innerHTML = list.length ? list.map(m => `
     <tr>
       <td>${esc(m.title)}</td>
@@ -84,6 +98,9 @@ function render(q) {
       <td class="rating">${esc(m.rating)}</td>
       <td>${m.link ? '<a href="' + esc(m.link) + '" target="_blank" rel="noopener">↗</a>' : ''}</td>
     </tr>`).join('') : '<tr><td colspan="6" class="empty">Nichts gefunden</td></tr>';
+  if (q) {
+    setStatus(total + ' Treffer' + (total > SHOW_MAX ? ' — zeige erste ' + SHOW_MAX : ''));
+  }
 }
 
 document.getElementById('search').addEventListener('input', e => render(e.target.value));
