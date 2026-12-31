@@ -9,12 +9,13 @@
   body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
   header { padding: 24px 16px 8px; text-align: center; }
   h1 { margin: 0 0 4px; font-size: 1.6rem; }
-  #count { color: #9aa0a6; font-size: .9rem; }
+  #status { color: #9aa0a6; font-size: .9rem; min-height: 1.2em; }
+  #status.error { color: #ff6b6b; }
   #search { display: block; margin: 16px auto; padding: 10px 14px; width: min(480px, 90%);
     border-radius: 10px; border: 1px solid #2a2f3a; background: #171a21; color: inherit; font-size: 1rem; }
   table { border-collapse: collapse; width: 100%; max-width: 1100px; margin: 0 auto 40px; font-size: .92rem; }
   th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #23272f; }
-  th { position: sticky; top: 0; background: #171a21; cursor: pointer; user-select: none; }
+  th { position: sticky; top: 0; background: #171a21; }
   tr:hover { background: #1a1e27; }
   .rating { font-weight: 600; color: #f5c518; }
   a { color: #6ea8fe; text-decoration: none; }
@@ -25,8 +26,8 @@
 <body>
 <header>
   <h1>🎬 Kino</h1>
-  <div id="count">Lade Filme…</div>
-  <input id="search" type="search" placeholder="Suchen (Titel, Regisseur, Genre…)">
+  <input id="search" type="search" placeholder="Suchen (Titel, Regisseur, Genre…)" autofocus>
+  <div id="status">Lade Filme…</div>
 </header>
 <table id="table">
   <thead>
@@ -39,15 +40,30 @@
 <script>
 const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
+const LIMIT = 100;
 let movies = [];
 
 async function load() {
-  const res = await fetch(SUPABASE_URL + '/rest/v1/movies?select=*&order=year.desc,title.asc&limit=2000', {
-    headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
-  });
-  movies = await res.json();
-  document.getElementById('count').textContent = movies.length + ' Filme';
-  render('');
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/movies?select=*&order=year.desc,title.asc&limit=' + LIMIT, {
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    movies = await res.json();
+    if (!Array.isArray(movies)) throw new Error('Unerwartete Antwort');
+    setStatus(movies.length + ' von ' + LIMIT + ' Filmen geladen');
+    render('');
+  } catch (err) {
+    setStatus('Fehler beim Laden der Filme: ' + err.message, true);
+    document.getElementById('rows').innerHTML =
+      '<tr><td colspan="6" class="empty">Daten konnten nicht geladen werden. Bitte später erneut versuchen.</td></tr>';
+  }
+}
+
+function setStatus(msg, isError) {
+  const el = document.getElementById('status');
+  el.textContent = msg;
+  el.classList.toggle('error', !!isError);
 }
 
 function esc(s) {
