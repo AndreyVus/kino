@@ -145,6 +145,29 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     const token = await accessToken();
     if (!token) throw new Error('Bitte zuerst anmelden');
 
+    const searchYear = form.year.value.trim();
+    const braveQuery = 'avatar ' + (searchYear || '2025') + ' site:kinopoisk.ru';
+    const braveRes = await fetch(EDGE_URL + '?q=' + encodeURIComponent(braveQuery), {
+      headers: braveHeaders(settings.braveKey)
+    });
+    const braveData = await braveRes.json().catch(() => ({}));
+    if (!braveRes.ok) throw new Error(braveData.error || 'Brave Search HTTP ' + braveRes.status);
+
+    const firstKinopoisk = (braveData.results || []).find(result => {
+      try {
+        const url = new URL(result.url);
+        return (url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
+          && /^\\/film\\/\\d+\\/?$/.test(url.pathname);
+      } catch {
+        return false;
+      }
+    });
+    if (!firstKinopoisk) throw new Error('Brave hat keinen passenden Kinopoisk-Film-Link gefunden');
+
+    const movieIdMatch = firstKinopoisk.url.match(/\\/film\\/(\\d+)/);
+    if (!movieIdMatch) throw new Error('Kinopoisk-Film-ID konnte nicht gelesen werden');
+
+    setStatus('Brave-Treffer: ' + firstKinopoisk.title + ' — lade Kinopoisk-Filmdaten…');
     const res = await fetch(SUPABASE_URL + '/functions/v1/kinopoisk-search', {
       method: 'POST',
       headers: {
@@ -153,7 +176,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
         'Content-Type': 'application/json',
         'x-kinopoisk-key': settings.kinopoiskKey
       },
-      body: JSON.stringify({ title, year: form.year.value.trim() || null })
+      body: JSON.stringify({ title, year: searchYear || null, movieId: movieIdMatch[1] })
     });
 
     const data = await res.json().catch(() => ({}));
