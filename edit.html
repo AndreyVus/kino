@@ -156,10 +156,12 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     const movieIds = [...new Set((braveData.results || []).flatMap(result => {
       try {
         const url = new URL(result.url);
+        const pathParts = url.pathname.split('/').filter(Boolean);
+        const filmId = pathParts[1] || '';
+        const isNumericId = filmId.length > 0 && [...filmId].every(char => char >= '0' && char <= '9');
         if ((url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
-          && /^\/film\/\d+\/?$/.test(url.pathname)) {
-          const match = url.pathname.match(/\/film\/(\d+)/);
-          return match ? [match[1]] : [];
+          && pathParts.length === 2 && pathParts[0] === 'film' && isNumericId) {
+          return [filmId];
         }
       } catch {}
       return [];
