@@ -153,7 +153,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
         'Content-Type': 'application/json',
         'x-kinopoisk-key': settings.kinopoiskKey
       },
-      body: JSON.stringify({ title })
+      body: JSON.stringify({ title, year: form.year.value.trim() || null })
     });
 
     const data = await res.json().catch(() => ({}));
