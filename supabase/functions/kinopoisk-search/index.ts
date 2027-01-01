@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
   const apiKey = req.headers.get("x-kinopoisk-key") || Deno.env.get("KINOPOISK_API_KEY");
   if (!apiKey) return json({ error: "Kinopoisk API-Key fehlt. Bitte in den Einstellungen eintragen." }, 400);
 
-  let body: { title?: string; year?: number | string | null; movieId?: number | string | null };
+  let body: { title?: string; year?: number | string | null; movieId?: number | string | null; movieIds?: Array<number | string> };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
   const title = String(body.title || "").trim();
   const yearText = String(body.year ?? "").trim();
@@ -103,14 +103,38 @@ Deno.serve(async (req: Request) => {
       });
     }
 
-    const detailRes = await fetch("https://api.kinopoisk.dev/v1.4/movie/" + encodeURIComponent(String(chosen.id)), {
-      headers: { "X-API-KEY": apiKey, Accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (!detailRes.ok) {
-      return json({ error: "Kinopoisk-Details HTTP " + detailRes.status }, detailRes.status === 429 ? 429 : 502);
+    const candidateIds = Array.isArray(body.movieIds)
+      ? [...new Set(body.movieIds.map((value) => Number(value)).filter((value) => Number.isSafeInteger(value) && value > 0))]
+      : [Number(chosen.id)].filter((value) => Number.isSafeInteger(value) && value > 0);
+
+    let movie: any = null;
+    let lastDetailStatus = 0;
+    for (const candidateId of candidateIds.slice(0, 8)) {
+      const detailRes = await fetch("https://api.kinopoisk.dev/v1.4/movie/" + encodeURIComponent(String(candidateId)), {
+        headers: { "X-API-KEY": apiKey, Accept: "application/json" },
+        signal: controller.signal,
+      });
+      if (!detailRes.ok) {
+        lastDetailStatus = detailRes.status;
+        continue;
+      }
+      const candidate = await detailRes.json();
+      if (year && Number(candidate.year) !== year) continue;
+      movie = candidate;
+      break;
     }
-    const movie = await detailRes.json();
+
+    if (!movie) {
+      return json({
+        movie: null,
+        error: year
+          ? `Kein Kinopoisk-Treffer aus dem Jahr ${year} gefunden. Bitte Suchergebnis prüfen.`
+          : lastDetailStatus
+            ? "Kinopoisk-Details HTTP " + lastDetailStatus
+            : "Kein gültiger Kinopoisk-Film gefunden.",
+      }, lastDetailStatus === 429 ? 429 : 200);
+    }
+
     const directors = (movie.persons || [])
       .filter((p: any) => p.enProfession === "director" || /режисс/i.test(p.profession || ""))
       .map((p: any) => p.name)
