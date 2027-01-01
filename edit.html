@@ -157,14 +157,14 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
       try {
         const url = new URL(result.url);
         return (url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
-          && /^\\/film\\/\\d+\\/?$/.test(url.pathname);
+          && /^\/film\/\d+\/?$/.test(url.pathname);
       } catch {
         return false;
       }
     });
     if (!firstKinopoisk) throw new Error('Brave hat keinen passenden Kinopoisk-Film-Link gefunden');
 
-    const movieIdMatch = firstKinopoisk.url.match(/\\/film\\/(\\d+)/);
+    const movieIdMatch = firstKinopoisk.url.match(/\/film\/(\d+)/);
     if (!movieIdMatch) throw new Error('Kinopoisk-Film-ID konnte nicht gelesen werden');
 
     setStatus('Brave-Treffer: ' + firstKinopoisk.title + ' — lade Kinopoisk-Filmdaten…');
