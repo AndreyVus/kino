@@ -157,8 +157,8 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
       try {
         const url = new URL(result.url);
         if ((url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
-          && /^\\/film\\/\\d+\\/?$/.test(url.pathname)) {
-          const match = url.pathname.match(/\\/film\\/(\\d+)/);
+          && /^\/film\/\d+\/?$/.test(url.pathname)) {
+          const match = url.pathname.match(/\/film\/(\d+)/);
           return match ? [match[1]] : [];
         }
       } catch {}
