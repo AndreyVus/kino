@@ -11,9 +11,13 @@
   h1 { margin: 0 0 4px; font-size: 1.6rem; }
   #status { color: #9aa0a6; font-size: .9rem; min-height: 1.2em; }
   #status.error { color: #ff6b6b; }
-  #search { display: block; margin: 16px auto; padding: 10px 14px; width: min(480px, 90%);
+  #toolbar { display: flex; gap: 8px; justify-content: center; align-items: center; margin: 16px auto; }
+  #search { padding: 10px 14px; width: min(400px, 70vw);
     border-radius: 10px; border: 1px solid #2a2f3a; background: #171a21; color: inherit; font-size: 1rem; }
-  table { border-collapse: collapse; width: 100%; max-width: 1100px; margin: 0 auto 40px; font-size: .92rem; }
+  .iconbtn { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; color: inherit;
+    font-size: 1.05rem; padding: 6px 10px; cursor: pointer; }
+  .iconbtn:hover { background: #232733; }
+  table { border-collapse: collapse; width: 100%; max-width: 1200px; margin: 0 auto 40px; font-size: .92rem; }
   th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #23272f; }
   th { position: sticky; top: 0; background: #171a21; }
   tr:hover { background: #1a1e27; }
@@ -21,21 +25,28 @@
   a { color: #6ea8fe; text-decoration: none; }
   a:hover { text-decoration: underline; }
   .empty { text-align: center; color: #9aa0a6; padding: 24px; }
+  .actions { white-space: nowrap; }
+  .rowbtn { background: none; border: none; cursor: pointer; font-size: 1rem; padding: 2px 6px; opacity: .75; }
+  .rowbtn:hover { opacity: 1; transform: scale(1.15); }
+  .busy { opacity: .5; pointer-events: none; }
 </style>
 </head>
 <body>
 <header>
   <h1>🎬 Kino</h1>
-  <input id="search" type="search" placeholder="Suchen (Titel, Regisseur, Genre…)" autofocus>
+  <div id="toolbar">
+    <input id="search" type="search" placeholder="Suchen (Titel, Regisseur, Genre…)" autofocus>
+    <button class="iconbtn" id="addBtn" title="Film hinzufügen">➕</button>
+  </div>
   <div id="status">Lade Filme…</div>
 </header>
 <table id="table">
   <thead>
     <tr>
-      <th>Titel</th><th>Regisseur</th><th>Jahr</th><th>Genre</th><th>Rating</th><th>Link</th>
+      <th>Titel</th><th>Regisseur</th><th>Jahr</th><th>Genre</th><th>Rating</th><th>Link</th><th></th>
     </tr>
   </thead>
-  <tbody id="rows"><tr><td colspan="6" class="empty">…</td></tr></tbody>
+  <tbody id="rows"><tr><td colspan="7" class="empty">…</td></tr></tbody>
 </table>
 <script>
 const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
@@ -43,13 +54,19 @@ const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
 const PAGE_SIZE = 1000;   // alles laden, seitenweise
 const SHOW_MAX = 100;     // Suche/Anzeige: erste 100 Treffer
 let movies = [];
+const headers = {
+  apikey: SUPABASE_KEY,
+  Authorization: 'Bearer ' + SUPABASE_KEY,
+  'Content-Type': 'application/json',
+  Prefer: 'return=representation'
+};
 
 async function loadAll() {
   let offset = 0;
   while (true) {
     const res = await fetch(
       SUPABASE_URL + '/rest/v1/movies?select=*&order=year.desc,title.asc&limit=' + PAGE_SIZE + '&offset=' + offset,
-      { headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY } }
+      { headers: { apikey: headers.apikey, Authorization: headers.Authorization } }
     );
     if (!res.ok) throw new Error('HTTP ' + res.status);
     const batch = await res.json();
@@ -68,7 +85,7 @@ async function load() {
   } catch (err) {
     setStatus('Fehler beim Laden der Filme: ' + err.message, true);
     document.getElementById('rows').innerHTML =
-      '<tr><td colspan="6" class="empty">Daten konnten nicht geladen werden. Bitte später erneut versuchen.</td></tr>';
+      '<tr><td colspan="7" class="empty">Daten konnten nicht geladen werden. Bitte später erneut versuchen.</td></tr>';
   }
 }
 
@@ -90,19 +107,118 @@ function render(q) {
   const total = list.length;
   list = list.slice(0, SHOW_MAX);
   document.getElementById('rows').innerHTML = list.length ? list.map(m => `
-    <tr>
+    <tr data-id="${m.id}">
       <td>${esc(m.title)}</td>
       <td>${esc(m.director)}</td>
       <td>${esc(m.year)}</td>
       <td>${esc(m.genre)}</td>
       <td class="rating">${esc(m.rating)}</td>
       <td>${m.link ? '<a href="' + esc(m.link) + '" target="_blank" rel="noopener">↗</a>' : ''}</td>
-    </tr>`).join('') : '<tr><td colspan="6" class="empty">Nichts gefunden</td></tr>';
+      <td class="actions">
+        <button class="rowbtn" data-act="edit" title="Bearbeiten">✏️</button>
+        <button class="rowbtn" data-act="del" title="Entfernen">🗑️</button>
+      </td>
+    </tr>`).join('') : '<tr><td colspan="7" class="empty">Nichts gefunden</td></tr>';
   if (q) {
     setStatus(total + ' Treffer' + (total > SHOW_MAX ? ' — zeige erste ' + SHOW_MAX : ''));
   }
 }
 
+/* ---------- Schreib-Operationen ---------- */
+
+async function api(method, url, body) {
+  const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  if (!res.ok) {
+    const text = await res.text().catch(() => '');
+    throw new Error('HTTP ' + res.status + (text ? ': ' + text.slice(0, 120) : ''));
+  }
+  return res.json();
+}
+
+async function onEdit(id, tr) {
+  const m = movies.find(x => String(x.id) === String(id));
+  if (!m) return;
+  const title = prompt('Titel:', m.title ?? '');
+  if (title === null) return;
+  const director = prompt('Regisseur:', m.director ?? '');
+  if (director === null) return;
+  const year = prompt('Jahr:', m.year ?? '');
+  if (year === null) return;
+  const genre = prompt('Genre:', m.genre ?? '');
+  if (genre === null) return;
+  const rating = prompt('Rating (0–10):', m.rating ?? '');
+  if (rating === null) return;
+  const link = prompt('Link:', m.link ?? '');
+  if (link === null) return;
+  tr.classList.add('busy');
+  try {
+    const updated = await api('PATCH', SUPABASE_URL + '/rest/v1/movies?id=eq.' + id, {
+      title, director: director || null, year: year ? parseInt(year, 10) : null,
+      genre: genre || null, rating: rating ? parseFloat(rating) : null, link: link || null
+    });
+    Object.assign(m, updated[0] ?? { title, director, year, genre, rating, link });
+    setStatus('Film aktualisiert ✔');
+    render(document.getElementById('search').value);
+  } catch (err) {
+    setStatus('Fehler beim Speichern: ' + err.message, true);
+  } finally {
+    tr.classList.remove('busy');
+  }
+}
+
+async function onDelete(id, tr) {
+  const m = movies.find(x => String(x.id) === String(id));
+  if (!m || !confirm('„' + (m.title ?? id) + '" wirklich entfernen?')) return;
+  tr.classList.add('busy');
+  try {
+    await api('DELETE', SUPABASE_URL + '/rest/v1/movies?id=eq.' + id);
+    movies = movies.filter(x => String(x.id) !== String(id));
+    setStatus('Film entfernt ✔');
+    render(document.getElementById('search').value);
+  } catch (err) {
+    setStatus('Fehler beim Entfernen: ' + err.message, true);
+  } finally {
+    tr.classList.remove('busy');
+  }
+}
+
+async function onAdd() {
+  const title = prompt('Titel (Pflichtfeld):', '');
+  if (title === null || !title.trim()) { if (title !== null) setStatus('Titel ist erforderlich', true); return; }
+  const director = prompt('Regisseur:', '');
+  if (director === null) return;
+  const year = prompt('Jahr:', '');
+  if (year === null) return;
+  const genre = prompt('Genre:', '');
+  if (genre === null) return;
+  const rating = prompt('Rating (0–10):', '');
+  if (rating === null) return;
+  const link = prompt('Link:', '');
+  if (link === null) return;
+  setStatus('Speichere…');
+  try {
+    const created = await api('POST', SUPABASE_URL + '/rest/v1/movies', {
+      title: title.trim(), director: director || null, year: year ? parseInt(year, 10) : null,
+      genre: genre || null, rating: rating ? parseFloat(rating) : null, link: link || null
+    });
+    if (Array.isArray(created) && created[0]) movies.unshift(created[0]);
+    setStatus('Film hinzugefügt ✔');
+    render('');
+  } catch (err) {
+    setStatus('Fehler beim Hinzufügen: ' + err.message, true);
+  }
+}
+
+document.getElementById('rows').addEventListener('click', e => {
+  const btn = e.target.closest('button[data-act]');
+  if (!btn) return;
+  const tr = btn.closest('tr');
+  const id = tr?.dataset.id;
+  if (!id) return;
+  if (btn.dataset.act === 'edit') onEdit(id, tr);
+  if (btn.dataset.act === 'del') onDelete(id, tr);
+});
+document.getElementById('addBtn').addEventListener('click', onAdd);
 document.getElementById('search').addEventListener('input', e => render(e.target.value));
 load();
 </script>
