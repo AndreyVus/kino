@@ -39,7 +39,9 @@
   <label>Regisseur<input name="director"></label>
   <label>Jahr<input name="year" type="number" inputmode="numeric" min="1900" max="2100"></label>
   <label>Genre<input name="genre"></label>
-  <label>Rating (0–10)<input name="rating" type="number" step="0.1" min="0" max="10"></label>
+  <label>Rating (0–10)
+    <input name="rating" type="text" inputmode="decimal" pattern="[0-9]+([.,][0-9]+)?">
+  </label>
   <label>Link<input name="link" type="url" placeholder="https://…"></label>
   <div id="btns">
     <a class="back guest" href="login.html">🔑 Zum Speichern anmelden</a>
@@ -101,7 +103,9 @@ form.addEventListener('submit', async e => {
     director: form.director.value.trim() || null,
     year: form.year.value ? parseInt(form.year.value, 10) : null,
     genre: form.genre.value.trim() || null,
-    rating: form.rating.value ? parseFloat(form.rating.value) : null,
+    rating: form.rating.value
+  ? Number(form.rating.value.replace(',', '.'))
+  : null,
     link: form.link.value.trim() || null,
   };
   const btn = form.querySelector('[type=submit]');
