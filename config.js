@@ -2,7 +2,8 @@
 const DEFAULTS = {
   supabaseUrl: 'https://vspxbqjavwdfbkxoncld.supabase.co',
   supabaseKey: 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl',
-  braveKey: ''
+  braveKey: '',
+  kinopoiskKey: ''
 };
 const STORAGE_KEY = 'kino.settings';
 
@@ -12,7 +13,8 @@ function loadSettings() {
   return {
     supabaseUrl: own.supabaseUrl || DEFAULTS.supabaseUrl,
     supabaseKey: own.supabaseKey || DEFAULTS.supabaseKey,
-    braveKey: own.braveKey || ''
+    braveKey: own.braveKey || '',
+    kinopoiskKey: own.kinopoiskKey || ''
   };
 }
 
