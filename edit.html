@@ -146,7 +146,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     if (!token) throw new Error('Bitte zuerst anmelden');
 
     const searchYear = form.year.value.trim();
-    const braveQuery = 'avatar ' + (searchYear || '2025') + ' site:kinopoisk.ru';
+    const braveQuery = title + (searchYear ? ' ' + searchYear : '') + ' site:kinopoisk.ru';
     const braveRes = await fetch(EDGE_URL + '?q=' + encodeURIComponent(braveQuery), {
       headers: braveHeaders(settings.braveKey)
     });
