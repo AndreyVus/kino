@@ -69,8 +69,16 @@ Deno.serve(async (req: Request) => {
     const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const wanted = normalized(title);
     const titleMatches = (m: any) => {
-      const candidate = normalized(m.name || m.alternativeName || "");
-      return candidate === wanted || candidate.startsWith(wanted + " ") || wanted.startsWith(candidate + " ");
+      const variants = [
+        m.name,
+        m.alternativeName,
+        ...(Array.isArray(m.names) ? m.names.map((item: any) => item?.name) : []),
+      ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+
+      return variants.some((value) => {
+        const candidate = normalized(value);
+        return candidate === wanted || candidate.startsWith(wanted + " ") || wanted.startsWith(candidate + " ");
+      });
     };
 
     // Wenn ein Jahr angegeben wurde, niemals auf einen Film aus einem anderen Jahr zurückfallen.
@@ -81,7 +89,7 @@ Deno.serve(async (req: Request) => {
     if (!chosen) {
       return json({
         movie: null,
-        results: docs.map((m: any) => ({ id: m.id, name: m.name, year: m.year })),
+        results: docs.map((m: any) => ({ id: m.id, name: m.name, alternativeName: m.alternativeName, year: m.year })),
         error: year
           ? `Kein passender Film "${title}" aus dem Jahr ${year} gefunden.`
           : "Kein passender Film gefunden.",
