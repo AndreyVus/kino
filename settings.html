@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kino — Einstellungen</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+  header { padding: 24px 16px 8px; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  #status { color: #9aa0a6; font-size: .9rem; min-height: 1.2em; text-align: center; }
+  #status.error { color: #ff6b6b; }
+  form { max-width: 560px; margin: 16px auto 40px; display: flex; flex-direction: column; gap: 12px; padding: 0 16px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: #9aa0a6; }
+  input { padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2f3a;
+    background: #171a21; color: inherit; font-size: 1rem; }
+  input:invalid { border-color: #ff6b6b; }
+  #btns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+  .iconbtn { background: #171a21; border: 1px solid #2a2f3a; border-radius: 10px; color: inherit;
+    font-size: 1rem; padding: 10px 16px; cursor: pointer; }
+  .iconbtn:hover { background: #232733; }
+  .iconbtn.primary { border-color: #3a5cff; }
+  .iconbtn:disabled { opacity: .5; cursor: wait; }
+  a.back { color: #6ea8fe; text-decoration: none; font-size: .9rem; }
+  a.back:hover { text-decoration: underline; }
+  .hint { font-size: .8rem; color: #9aa0a6; margin: -6px 0 0; }
+  h2 { font-size: 1.1rem; margin: 12px 0 0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚙️ Einstellungen</h1>
+  <a class="back" href="index.html">← zurück zur Liste</a>
+  <div id="status"></div>
+</header>
+<form id="form" autocomplete="off">
+  <h2>Supabase</h2>
+  <label>Projekt-URL<input name="supabaseUrl" type="url" placeholder="https://xxxx.supabase.co"></label>
+  <label>Publishable / anon Key<input name="supabaseKey" type="password" spellcheck="false"></label>
+  <p class="hint">Niemals den Secret- oder service_role-Key eintragen.</p>
+  <h2>Brave Search</h2>
+  <label>API-Key<input name="braveKey" type="password" spellcheck="false"></label>
+  <p class="hint">Leer lassen, um das Secret BRAVE_API_KEY aus Supabase zu verwenden.</p>
+  <label style="flex-direction: row; align-items: center"><input id="show" type="checkbox"> Schlüssel anzeigen</label>
+  <div id="btns">
+    <button type="submit" class="iconbtn primary">💾 Speichern</button>
+    <button type="button" class="iconbtn" id="testDb">Supabase testen</button>
+    <button type="button" class="iconbtn" id="testBrave">Brave testen</button>
+    <button type="button" class="iconbtn" id="reset">Zurücksetzen</button>
+  </div>
+  <p class="hint">Gespeichert wird nur in diesem Browser (localStorage), nichts davon landet auf GitHub.</p>
+</form>
+<script src="config.js"></script>
+<script>
+const form = document.getElementById('form');
+const statusEl = document.getElementById('status');
+
+function setStatus(msg, isError) {
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('error', !!isError);
+}
+
+function fill() {
+  const s = loadSettings();
+  form.supabaseUrl.value = s.supabaseUrl;
+  form.supabaseKey.value = s.supabaseKey;
+  form.braveKey.value = s.braveKey;
+}
+
+function isSecretKey(key) {
+  if (key.startsWith('sb_secret_')) return true;
+  try {
+    const part = key.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    return JSON.parse(atob(part)).role === 'service_role';
+  } catch (e) { return false; }
+}
+
+// Formularwerte prüfen; leere Felder bedeuten Standardwert
+function read() {
+  const url = form.supabaseUrl.value.trim().replace(/\/+$/, '') || DEFAULTS.supabaseUrl;
+  const key = form.supabaseKey.value.trim() || DEFAULTS.supabaseKey;
+  if (!url.startsWith('https://')) throw new Error('Die URL muss mit https:// beginnen');
+  if (isSecretKey(key)) throw new Error('Das ist ein geheimer Key. Bitte den Publishable/anon Key verwenden.');
+  return { supabaseUrl: url, supabaseKey: key, braveKey: form.braveKey.value.trim() };
+}
+
+form.addEventListener('submit', e => {
+  e.preventDefault();
+  try {
+    const s = read();
+    // Standardwerte nicht speichern, damit spätere Änderungen in config.js greifen
+    const own = {};
+    for (const k in s) if (s[k] !== DEFAULTS[k]) own[k] = s[k];
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(own));
+    fill();
+    setStatus('Gespeichert ✔');
+  } catch (err) {
+    setStatus(err.message, true);
+  }
+});
+
+async function test(name, request) {
+  setStatus('Teste ' + name + '…');
+  try {
+    const s = read();
+    const res = await request(s);
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || err.message || 'HTTP ' + res.status);
+    }
+    setStatus(name + ': Verbindung OK ✔');
+  } catch (err) {
+    setStatus(name + ': ' + err.message, true);
+  }
+}
+
+document.getElementById('testDb').addEventListener('click', () => test('Supabase', s =>
+  fetch(s.supabaseUrl + '/rest/v1/movies?select=id&limit=1',
+    { headers: { apikey: s.supabaseKey, Authorization: 'Bearer ' + s.supabaseKey } })));
+
+document.getElementById('testBrave').addEventListener('click', () => test('Brave', s =>
+  fetch(s.supabaseUrl + '/functions/v1/brave-search?q=test', { headers: braveHeaders(s.braveKey) })));
+
+document.getElementById('reset').addEventListener('click', () => {
+  localStorage.removeItem(STORAGE_KEY);
+  fill();
+  setStatus('Standardwerte wiederhergestellt');
+});
+
+document.getElementById('show').addEventListener('change', e => {
+  for (const n of ['supabaseKey', 'braveKey']) form[n].type = e.target.checked ? 'text' : 'password';
+});
+
+fill();
+</script>
+</body>
+</html>

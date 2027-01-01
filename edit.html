@@ -24,12 +24,14 @@
   .iconbtn:disabled { opacity: .5; cursor: wait; }
   a.back { color: #6ea8fe; text-decoration: none; font-size: .9rem; }
   a.back:hover { text-decoration: underline; }
+  body:not(.loggedin) .auth { display: none !important; }
+  body.loggedin .guest { display: none !important; }
 </style>
 </head>
 <body>
 <header>
   <h1>🎬 Film bearbeiten</h1>
-  <a class="back" href="index.html">← zurück zur Liste</a>
+  <a class="back" href="index.html">← zurück zur Liste</a> · <a class="back" href="settings.html">⚙️ Einstellungen</a>
   <div id="status">Lade Film…</div>
 </header>
 <form id="form">
@@ -40,17 +42,22 @@
   <label>Rating (0–10)<input name="rating" type="number" step="0.1" min="0" max="10"></label>
   <label>Link<input name="link" type="url" placeholder="https://…"></label>
   <div id="btns">
-    <button type="submit" class="iconbtn primary" title="Speichern">💾 Speichern</button>
+    <a class="back guest" href="login.html">🔑 Zum Speichern anmelden</a>
+    <button type="submit" class="iconbtn primary auth" title="Speichern">💾 Speichern</button>
     <button type="button" class="iconbtn" id="kiBtn" title="Fehlende Infos per Brave-Suche ergänzen">🪄 KI-Magie</button>
   </div>
 </form>
+<script src="config.js"></script>
+<script src="auth.js"></script>
 <script>
-const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
+const settings = loadSettings();
+const SUPABASE_URL = settings.supabaseUrl;
+const SUPABASE_KEY = settings.supabaseKey;
 const EDGE_URL = SUPABASE_URL + '/functions/v1/brave-search';
 const id = new URLSearchParams(location.search).get('id');
 const form = document.getElementById('form');
 const statusEl = document.getElementById('status');
+document.body.classList.toggle('loggedin', !!getSession());
 
 function setStatus(msg, isError) {
   statusEl.textContent = msg;
@@ -103,10 +110,11 @@ form.addEventListener('submit', async e => {
   try {
     const res = await fetch(SUPABASE_URL + '/rest/v1/movies?id=eq.' + encodeURIComponent(id), {
       method: 'PATCH',
-      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      headers: await writeHeaders(),
       body: JSON.stringify(body)
     });
     if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + (await res.text()).slice(0, 150));
+    if (!(await res.json()).length) throw new Error('nichts geändert (keine Berechtigung?)');
     setStatus('Gespeichert ✔');
   } catch (err) {
     setStatus('Fehler beim Speichern: ' + err.message, true);
@@ -130,7 +138,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
   setStatus('🪄 Suche mit Brave: „' + title + ' смотреть онлайн"…');
   try {
     const q = title + ' смотреть онлайн';
-    const res = await fetch(EDGE_URL + '?q=' + encodeURIComponent(q));
+    const res = await fetch(EDGE_URL + '?q=' + encodeURIComponent(q), { headers: braveHeaders(settings.braveKey) });
     if (!res.ok) {
       const err = await res.json().catch(() => ({}));
       throw new Error(err.error || ('HTTP ' + res.status));

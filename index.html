@@ -15,7 +15,7 @@
   #search { padding: 10px 14px; width: min(400px, 70vw);
     border-radius: 10px; border: 1px solid #2a2f3a; background: #171a21; color: inherit; font-size: 1rem; }
   .iconbtn { background: #171a21; border: 1px solid #2a2f3a; border-radius: 8px; color: inherit;
-    font-size: 1.05rem; padding: 6px 10px; cursor: pointer; }
+    font-size: 1.05rem; padding: 6px 10px; cursor: pointer; text-decoration: none; }
   .iconbtn:hover { background: #232733; }
   table { border-collapse: collapse; width: 100%; max-width: 1200px; margin: 0 auto 40px; font-size: .92rem; }
   th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid #23272f; }
@@ -29,6 +29,8 @@
   .rowbtn { background: none; border: none; cursor: pointer; font-size: 1rem; padding: 2px 6px; opacity: .75; }
   .rowbtn:hover { opacity: 1; transform: scale(1.15); }
   .busy { opacity: .5; pointer-events: none; }
+  body:not(.loggedin) .auth { display: none !important; }
+  body.loggedin .guest { display: none !important; }
 </style>
 </head>
 <body>
@@ -36,7 +38,10 @@
   <h1>🎬 Kino</h1>
   <div id="toolbar">
     <input id="search" type="search" placeholder="Suchen (Titel, Regisseur, Genre…)" autofocus>
-    <button class="iconbtn" id="addBtn" title="Film hinzufügen">➕</button>
+    <button class="iconbtn auth" id="addBtn" title="Film hinzufügen">➕</button>
+    <a class="iconbtn" href="settings.html" title="Einstellungen">⚙️</a>
+    <a class="iconbtn guest" href="login.html" title="Anmelden">🔑</a>
+    <button class="iconbtn auth" id="logoutBtn" title="Abmelden">🚪</button>
   </div>
   <div id="status">Lade Filme…</div>
 </header>
@@ -48,18 +53,17 @@
   </thead>
   <tbody id="rows"><tr><td colspan="7" class="empty">…</td></tr></tbody>
 </table>
+<script src="config.js"></script>
+<script src="auth.js"></script>
 <script>
-const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
-const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
+const settings = loadSettings();
+const SUPABASE_URL = settings.supabaseUrl;
+const SUPABASE_KEY = settings.supabaseKey;
 const PAGE_SIZE = 1000;   // alles laden, seitenweise
 const SHOW_MAX = 100;     // Suche/Anzeige: erste 100 Treffer
 let movies = [];
-const headers = {
-  apikey: SUPABASE_KEY,
-  Authorization: 'Bearer ' + SUPABASE_KEY,
-  'Content-Type': 'application/json',
-  Prefer: 'return=representation'
-};
+const headers = { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }; // nur Lesen
+document.body.classList.toggle('loggedin', !!getSession());
 
 async function loadAll() {
   let offset = 0;
@@ -115,8 +119,8 @@ function render(q) {
       <td class="rating">${esc(m.rating)}</td>
       <td>${m.link ? '<a href="' + esc(m.link) + '" target="_blank" rel="noopener">↗</a>' : ''}</td>
       <td class="actions">
-        <a class="rowbtn" href="edit.html?id=${m.id}" title="Bearbeiten">✏️</a>
-        <button class="rowbtn" data-act="del" title="Entfernen">🗑️</button>
+        <a class="rowbtn auth" href="edit.html?id=${m.id}" title="Bearbeiten">✏️</a>
+        <button class="rowbtn auth" data-act="del" title="Entfernen">🗑️</button>
       </td>
     </tr>`).join('') : '<tr><td colspan="7" class="empty">Nichts gefunden</td></tr>';
   if (q) {
@@ -127,7 +131,7 @@ function render(q) {
 /* ---------- Schreib-Operationen ---------- */
 
 async function api(method, url, body) {
-  const res = await fetch(url, { method, headers, body: body ? JSON.stringify(body) : undefined });
+  const res = await fetch(url, { method, headers: await writeHeaders(), body: body ? JSON.stringify(body) : undefined });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
     throw new Error('HTTP ' + res.status + (text ? ': ' + text.slice(0, 120) : ''));
@@ -140,7 +144,8 @@ async function onDelete(id, tr) {
   if (!m || !confirm('„' + (m.title ?? id) + '" wirklich entfernen?')) return;
   tr.classList.add('busy');
   try {
-    await api('DELETE', SUPABASE_URL + '/rest/v1/movies?id=eq.' + id);
+    const gone = await api('DELETE', SUPABASE_URL + '/rest/v1/movies?id=eq.' + id);
+    if (!gone.length) throw new Error('nichts gelöscht (keine Berechtigung?)');
     movies = movies.filter(x => String(x.id) !== String(id));
     setStatus('Film entfernt ✔');
     render(document.getElementById('search').value);
@@ -185,6 +190,10 @@ document.getElementById('rows').addEventListener('click', e => {
   const id = tr?.dataset.id;
   if (!id) return;
   if (btn.dataset.act === 'del') onDelete(id, tr);
+});
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  await logout();
+  document.body.classList.remove('loggedin');
 });
 document.getElementById('addBtn').addEventListener('click', onAdd);
 document.getElementById('search').addEventListener('input', e => render(e.target.value));
