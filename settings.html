@@ -39,6 +39,10 @@
   <label>Projekt-URL<input name="supabaseUrl" type="url" placeholder="https://xxxx.supabase.co"></label>
   <label>Publishable / anon Key<input name="supabaseKey" type="password" spellcheck="false"></label>
   <p class="hint">Niemals den Secret- oder service_role-Key eintragen.</p>
+  <h2>Kinopoisk.dev</h2>
+  <label>API-Key<input name="kinopoiskKey" type="password" spellcheck="false" autocomplete="off"></label>
+  <p class="hint">API-Key von Kinopoisk.dev. Wird lokal in diesem Browser gespeichert.</p>
+  <button type="button" class="iconbtn" id="testKinopoisk">Kinopoisk testen</button>
   <h2>Brave Search</h2>
   <label>API-Key<input name="braveKey" type="password" spellcheck="false"></label>
   <p class="hint">Leer lassen, um das Secret BRAVE_API_KEY aus Supabase zu verwenden.</p>
@@ -66,6 +70,7 @@ function fill() {
   form.supabaseUrl.value = s.supabaseUrl;
   form.supabaseKey.value = s.supabaseKey;
   form.braveKey.value = s.braveKey;
+  form.kinopoiskKey.value = s.kinopoiskKey;
 }
 
 function isSecretKey(key) {
@@ -82,7 +87,7 @@ function read() {
   const key = form.supabaseKey.value.trim() || DEFAULTS.supabaseKey;
   if (!url.startsWith('https://')) throw new Error('Die URL muss mit https:// beginnen');
   if (isSecretKey(key)) throw new Error('Das ist ein geheimer Key. Bitte den Publishable/anon Key verwenden.');
-  return { supabaseUrl: url, supabaseKey: key, braveKey: form.braveKey.value.trim() };
+  return { supabaseUrl: url, supabaseKey: key, braveKey: form.braveKey.value.trim(), kinopoiskKey: form.kinopoiskKey.value.trim() };
 }
 
 form.addEventListener('submit', e => {
@@ -122,6 +127,17 @@ document.getElementById('testDb').addEventListener('click', () => test('Supabase
 document.getElementById('testBrave').addEventListener('click', () => test('Brave', s =>
   fetch(s.supabaseUrl + '/functions/v1/brave-search?q=test', { headers: braveHeaders(s.braveKey) })));
 
+document.getElementById('testKinopoisk').addEventListener('click', () => test('Kinopoisk', async s => {
+  if (!s.kinopoiskKey) throw new Error('Kinopoisk-API-Key fehlt');
+  const token = await accessToken();
+  if (!token) throw new Error('Bitte zuerst anmelden');
+  return fetch(s.supabaseUrl + '/functions/v1/kinopoisk-search', {
+    method: 'POST',
+    headers: { apikey: s.supabaseKey, Authorization: 'Bearer ' + token, 'Content-Type': 'application/json', 'x-kinopoisk-key': s.kinopoiskKey },
+    body: JSON.stringify({ title: 'The Matrix' })
+  });
+}));
+
 document.getElementById('reset').addEventListener('click', () => {
   localStorage.removeItem(STORAGE_KEY);
   fill();
@@ -129,7 +145,7 @@ document.getElementById('reset').addEventListener('click', () => {
 });
 
 document.getElementById('show').addEventListener('change', e => {
-  for (const n of ['supabaseKey', 'braveKey']) form[n].type = e.target.checked ? 'text' : 'password';
+  for (const n of ['supabaseKey', 'braveKey', 'kinopoiskKey']) form[n].type = e.target.checked ? 'text' : 'password';
 });
 
 fill();
