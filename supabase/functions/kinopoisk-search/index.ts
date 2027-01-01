@@ -34,7 +34,7 @@ Deno.serve(async (req: Request) => {
   const apiKey = req.headers.get("x-kinopoisk-key") || Deno.env.get("KINOPOISK_API_KEY");
   if (!apiKey) return json({ error: "Kinopoisk API-Key fehlt. Bitte in den Einstellungen eintragen." }, 400);
 
-  let body: { title?: string; year?: number | string | null };
+  let body: { title?: string; year?: number | string | null; movieId?: number | string | null };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
   const title = String(body.title || "").trim();
   const yearText = String(body.year ?? "").trim();
@@ -52,39 +52,46 @@ Deno.serve(async (req: Request) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const searchQuery = year ? `${title} ${year}` : title;
-    const searchUrl = "https://api.kinopoisk.dev/v1.4/movie/search?query=" + encodeURIComponent(searchQuery) + "&page=1&limit=10";
-    const searchRes = await fetch(searchUrl, {
-      headers: { "X-API-KEY": apiKey, Accept: "application/json" },
-      signal: controller.signal,
-    });
-    if (!searchRes.ok) {
-      const details = (await searchRes.text()).slice(0, 250);
-      return json({ error: "Kinopoisk API HTTP " + searchRes.status, details }, searchRes.status === 429 ? 429 : 502);
-    }
-    const searchData = await searchRes.json();
-    const docs = Array.isArray(searchData.docs) ? searchData.docs : [];
-    if (!docs.length) return json({ movie: null, results: [] });
+    let docs: any[] = [];
+    let chosen: any = null;
+    const movieId = Number(body.movieId);
 
-    const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const wanted = normalized(title);
-    const titleMatches = (m: any) => {
-      const variants = [
-        m.name,
-        m.alternativeName,
-        ...(Array.isArray(m.names) ? m.names.map((item: any) => item?.name) : []),
-      ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
-
-      return variants.some((value) => {
-        const candidate = normalized(value);
-        return candidate === wanted || candidate.startsWith(wanted + " ") || wanted.startsWith(candidate + " ");
+    if (Number.isSafeInteger(movieId) && movieId > 0) {
+      chosen = { id: movieId };
+    } else {
+      const searchQuery = year ? `${title} ${year}` : title;
+      const searchUrl = "https://api.kinopoisk.dev/v1.4/movie/search?query=" + encodeURIComponent(searchQuery) + "&page=1&limit=10";
+      const searchRes = await fetch(searchUrl, {
+        headers: { "X-API-KEY": apiKey, Accept: "application/json" },
+        signal: controller.signal,
       });
-    };
+      if (!searchRes.ok) {
+        const details = (await searchRes.text()).slice(0, 250);
+        return json({ error: "Kinopoisk API HTTP " + searchRes.status, details }, searchRes.status === 429 ? 429 : 502);
+      }
+      const searchData = await searchRes.json();
+      docs = Array.isArray(searchData.docs) ? searchData.docs : [];
+      if (!docs.length) return json({ movie: null, results: [] });
 
-    // Wenn ein Jahr angegeben wurde, niemals auf einen Film aus einem anderen Jahr zurückfallen.
-    const chosen = year
-      ? docs.find((m: any) => Number(m.year) === year && titleMatches(m))
-      : docs.find(titleMatches) || docs[0];
+      const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+      const wanted = normalized(title);
+      const titleMatches = (m: any) => {
+        const variants = [
+          m.name,
+          m.alternativeName,
+          ...(Array.isArray(m.names) ? m.names.map((item: any) => item?.name) : []),
+        ].filter((value): value is string => typeof value === "string" && value.trim().length > 0);
+
+        return variants.some((value) => {
+          const candidate = normalized(value);
+          return candidate === wanted || candidate.startsWith(wanted + " ") || wanted.startsWith(candidate + " ");
+        });
+      };
+
+      chosen = year
+        ? docs.find((m: any) => Number(m.year) === year && titleMatches(m))
+        : docs.find(titleMatches) || docs[0];
+    }
 
     if (!chosen) {
       return json({
