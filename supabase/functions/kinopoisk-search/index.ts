@@ -34,9 +34,11 @@ Deno.serve(async (req: Request) => {
   const apiKey = req.headers.get("x-kinopoisk-key") || Deno.env.get("KINOPOISK_API_KEY");
   if (!apiKey) return json({ error: "Kinopoisk API-Key fehlt. Bitte in den Einstellungen eintragen." }, 400);
 
-  let body: { title?: string };
+  let body: { title?: string; year?: number | string | null };
   try { body = await req.json(); } catch { return json({ error: "Invalid JSON body" }, 400); }
   const title = String(body.title || "").trim();
+  const yearText = String(body.year ?? "").trim();
+  const year = /^\d{4}$/.test(yearText) ? Number(yearText) : null;
   if (title.length < 2 || title.length > 150) return json({ error: "Titel muss 2 bis 150 Zeichen lang sein" }, 400);
 
   const admin = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
@@ -50,7 +52,8 @@ Deno.serve(async (req: Request) => {
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), 12000);
   try {
-    const searchUrl = "https://api.kinopoisk.dev/v1.4/movie/search?query=" + encodeURIComponent(title) + "&page=1&limit=5";
+    const searchQuery = year ? `${title} ${year}` : title;
+    const searchUrl = "https://api.kinopoisk.dev/v1.4/movie/search?query=" + encodeURIComponent(searchQuery) + "&page=1&limit=10";
     const searchRes = await fetch(searchUrl, {
       headers: { "X-API-KEY": apiKey, Accept: "application/json" },
       signal: controller.signal,
@@ -65,7 +68,8 @@ Deno.serve(async (req: Request) => {
 
     const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const wanted = normalized(title);
-    const chosen = docs.find((m: any) => normalized(m.name || m.alternativeName || "") === wanted) || docs[0];
+    const exactTitle = docs.filter((m: any) => normalized(m.name || m.alternativeName || "") === wanted);
+    const chosen = (year ? exactTitle.find((m: any) => Number(m.year) === year) : null) || exactTitle[0] || (year ? docs.find((m: any) => Number(m.year) === year) : null) || docs[0];
 
     const detailRes = await fetch("https://api.kinopoisk.dev/v1.4/movie/" + encodeURIComponent(String(chosen.id)), {
       headers: { "X-API-KEY": apiKey, Accept: "application/json" },
