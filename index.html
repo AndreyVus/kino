@@ -115,7 +115,7 @@ function render(q) {
       <td class="rating">${esc(m.rating)}</td>
       <td>${m.link ? '<a href="' + esc(m.link) + '" target="_blank" rel="noopener">↗</a>' : ''}</td>
       <td class="actions">
-        <button class="rowbtn" data-act="edit" title="Bearbeiten">✏️</button>
+        <a class="rowbtn" href="edit.html?id=${m.id}" title="Bearbeiten">✏️</a>
         <button class="rowbtn" data-act="del" title="Entfernen">🗑️</button>
       </td>
     </tr>`).join('') : '<tr><td colspan="7" class="empty">Nichts gefunden</td></tr>';
@@ -133,37 +133,6 @@ async function api(method, url, body) {
     throw new Error('HTTP ' + res.status + (text ? ': ' + text.slice(0, 120) : ''));
   }
   return res.json();
-}
-
-async function onEdit(id, tr) {
-  const m = movies.find(x => String(x.id) === String(id));
-  if (!m) return;
-  const title = prompt('Titel:', m.title ?? '');
-  if (title === null) return;
-  const director = prompt('Regisseur:', m.director ?? '');
-  if (director === null) return;
-  const year = prompt('Jahr:', m.year ?? '');
-  if (year === null) return;
-  const genre = prompt('Genre:', m.genre ?? '');
-  if (genre === null) return;
-  const rating = prompt('Rating (0–10):', m.rating ?? '');
-  if (rating === null) return;
-  const link = prompt('Link:', m.link ?? '');
-  if (link === null) return;
-  tr.classList.add('busy');
-  try {
-    const updated = await api('PATCH', SUPABASE_URL + '/rest/v1/movies?id=eq.' + id, {
-      title, director: director || null, year: year ? parseInt(year, 10) : null,
-      genre: genre || null, rating: rating ? parseFloat(rating) : null, link: link || null
-    });
-    Object.assign(m, updated[0] ?? { title, director, year, genre, rating, link });
-    setStatus('Film aktualisiert ✔');
-    render(document.getElementById('search').value);
-  } catch (err) {
-    setStatus('Fehler beim Speichern: ' + err.message, true);
-  } finally {
-    tr.classList.remove('busy');
-  }
 }
 
 async function onDelete(id, tr) {
@@ -215,7 +184,6 @@ document.getElementById('rows').addEventListener('click', e => {
   const tr = btn.closest('tr');
   const id = tr?.dataset.id;
   if (!id) return;
-  if (btn.dataset.act === 'edit') onEdit(id, tr);
   if (btn.dataset.act === 'del') onDelete(id, tr);
 });
 document.getElementById('addBtn').addEventListener('click', onAdd);
