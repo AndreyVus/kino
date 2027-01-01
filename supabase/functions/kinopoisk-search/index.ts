@@ -68,8 +68,25 @@ Deno.serve(async (req: Request) => {
 
     const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
     const wanted = normalized(title);
-    const exactTitle = docs.filter((m: any) => normalized(m.name || m.alternativeName || "") === wanted);
-    const chosen = (year ? exactTitle.find((m: any) => Number(m.year) === year) : null) || exactTitle[0] || (year ? docs.find((m: any) => Number(m.year) === year) : null) || docs[0];
+    const titleMatches = (m: any) => {
+      const candidate = normalized(m.name || m.alternativeName || "");
+      return candidate === wanted || candidate.startsWith(wanted + " ") || wanted.startsWith(candidate + " ");
+    };
+
+    // Wenn ein Jahr angegeben wurde, niemals auf einen Film aus einem anderen Jahr zurückfallen.
+    const chosen = year
+      ? docs.find((m: any) => Number(m.year) === year && titleMatches(m))
+      : docs.find(titleMatches) || docs[0];
+
+    if (!chosen) {
+      return json({
+        movie: null,
+        results: docs.map((m: any) => ({ id: m.id, name: m.name, year: m.year })),
+        error: year
+          ? `Kein passender Film "${title}" aus dem Jahr ${year} gefunden.`
+          : "Kein passender Film gefunden.",
+      });
+    }
 
     const detailRes = await fetch("https://api.kinopoisk.dev/v1.4/movie/" + encodeURIComponent(String(chosen.id)), {
       headers: { "X-API-KEY": apiKey, Accept: "application/json" },
