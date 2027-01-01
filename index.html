@@ -103,6 +103,10 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+function formatRating(value) {
+  const number = Number(String(value ?? '').replace(',', '.'));
+  return Number.isFinite(number) ? number.toFixed(2) : '';
+}
 function render(q) {
   q = q.trim().toLowerCase();
   let list = q ? movies.filter(m =>
@@ -116,7 +120,7 @@ function render(q) {
       <td>${esc(m.director)}</td>
       <td>${esc(m.year)}</td>
       <td>${esc(m.genre)}</td>
-      <td class="rating">${esc(m.rating)}</td>
+      <td class="rating">${esc(formatRating(m.rating))}</td>
       <td>${m.link ? '<a href="' + esc(m.link) + '" target="_blank" rel="noopener">↗</a>' : ''}</td>
       <td class="actions">
         <a class="rowbtn auth" href="edit.html?id=${m.id}" title="Bearbeiten">✏️</a>
