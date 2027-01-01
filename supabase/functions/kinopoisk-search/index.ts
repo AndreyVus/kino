@@ -54,9 +54,14 @@ Deno.serve(async (req: Request) => {
   try {
     let docs: any[] = [];
     let chosen: any = null;
+    const suppliedIds = Array.isArray(body.movieIds)
+      ? [...new Set(body.movieIds.map((value) => Number(value)).filter((value) => Number.isSafeInteger(value) && value > 0))]
+      : [];
     const movieId = Number(body.movieId);
 
-    if (Number.isSafeInteger(movieId) && movieId > 0) {
+    if (suppliedIds.length) {
+      chosen = { id: suppliedIds[0] };
+    } else if (Number.isSafeInteger(movieId) && movieId > 0) {
       chosen = { id: movieId };
     } else {
       const searchQuery = year ? `${title} ${year}` : title;
