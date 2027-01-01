@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Kino — Film bearbeiten</title>
+<style>
+  :root { color-scheme: dark; }
+  body { font-family: system-ui, sans-serif; margin: 0; background: #0f1115; color: #e6e6e6; }
+  header { padding: 24px 16px 8px; text-align: center; }
+  h1 { margin: 0 0 4px; font-size: 1.6rem; }
+  #status { color: #9aa0a6; font-size: .9rem; min-height: 1.2em; text-align: center; }
+  #status.error { color: #ff6b6b; }
+  form { max-width: 560px; margin: 16px auto 40px; display: flex; flex-direction: column; gap: 12px; padding: 0 16px; }
+  label { display: flex; flex-direction: column; gap: 4px; font-size: .9rem; color: #9aa0a6; }
+  input { padding: 10px 12px; border-radius: 10px; border: 1px solid #2a2f3a;
+    background: #171a21; color: inherit; font-size: 1rem; }
+  input:invalid { border-color: #ff6b6b; }
+  #btns { display: flex; gap: 8px; justify-content: center; margin-top: 8px; flex-wrap: wrap; }
+  .iconbtn { background: #171a21; border: 1px solid #2a2f3a; border-radius: 10px; color: inherit;
+    font-size: 1rem; padding: 10px 16px; cursor: pointer; }
+  .iconbtn:hover { background: #232733; }
+  .iconbtn.primary { border-color: #3a5cff; }
+  .iconbtn:disabled { opacity: .5; cursor: wait; }
+  a.back { color: #6ea8fe; text-decoration: none; font-size: .9rem; }
+  a.back:hover { text-decoration: underline; }
+</style>
+</head>
+<body>
+<header>
+  <h1>🎬 Film bearbeiten</h1>
+  <a class="back" href="index.html">← zurück zur Liste</a>
+  <div id="status">Lade Film…</div>
+</header>
+<form id="form">
+  <label>Titel *<input name="title" required></label>
+  <label>Regisseur<input name="director"></label>
+  <label>Jahr<input name="year" type="number" inputmode="numeric" min="1900" max="2100"></label>
+  <label>Genre<input name="genre"></label>
+  <label>Rating (0–10)<input name="rating" type="number" step="0.1" min="0" max="10"></label>
+  <label>Link<input name="link" type="url" placeholder="https://…"></label>
+  <div id="btns">
+    <button type="submit" class="iconbtn primary" title="Speichern">💾 Speichern</button>
+    <button type="button" class="iconbtn" id="kiBtn" title="Fehlende Infos per Brave-Suche ergänzen">🪄 KI-Magie</button>
+  </div>
+</form>
+<script>
+const SUPABASE_URL = 'https://vspxbqjavwdfbkxoncld.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_wyKZ5Kvf-lKzaqS8iCIebA_RYJ8-6Xl';
+const EDGE_URL = SUPABASE_URL + '/functions/v1/brave-search';
+const id = new URLSearchParams(location.search).get('id');
+const form = document.getElementById('form');
+const statusEl = document.getElementById('status');
+
+function setStatus(msg, isError) {
+  statusEl.textContent = msg;
+  statusEl.classList.toggle('error', !!isError);
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+async function load() {
+  if (!id) { setStatus('Kein Film ausgewählt (Link ohne ?id=…)', true); return; }
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/movies?id=eq.' + encodeURIComponent(id) + '&select=*', {
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY }
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rows = await res.json();
+    if (!rows.length) { setStatus('Film nicht gefunden', true); return; }
+    fill(rows[0]);
+    setStatus('Film #' + id);
+  } catch (err) {
+    setStatus('Fehler beim Laden: ' + err.message, true);
+  }
+}
+
+function fill(m) {
+  form.title.value = m.title ?? '';
+  form.director.value = m.director ?? '';
+  form.year.value = m.year ?? '';
+  form.genre.value = m.genre ?? '';
+  form.rating.value = m.rating ?? '';
+  form.link.value = m.link ?? '';
+}
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  if (!form.title.value.trim()) { setStatus('Titel ist erforderlich', true); return; }
+  const body = {
+    title: form.title.value.trim(),
+    director: form.director.value.trim() || null,
+    year: form.year.value ? parseInt(form.year.value, 10) : null,
+    genre: form.genre.value.trim() || null,
+    rating: form.rating.value ? parseFloat(form.rating.value) : null,
+    link: form.link.value.trim() || null,
+  };
+  const btn = form.querySelector('[type=submit]');
+  btn.disabled = true;
+  setStatus('Speichere…');
+  try {
+    const res = await fetch(SUPABASE_URL + '/rest/v1/movies?id=eq.' + encodeURIComponent(id), {
+      method: 'PATCH',
+      headers: { apikey: SUPABASE_KEY, Authorization: 'Bearer ' + SUPABASE_KEY, 'Content-Type': 'application/json', Prefer: 'return=representation' },
+      body: JSON.stringify(body)
+    });
+    if (!res.ok) throw new Error('HTTP ' + res.status + ': ' + (await res.text()).slice(0, 150));
+    setStatus('Gespeichert ✔');
+  } catch (err) {
+    setStatus('Fehler beim Speichern: ' + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+/* ---------- KI-Magie: fehlende Infos per Brave-Suche ---------- */
+
+const GENRES = [
+  'драма','комедия','боевик','триллер','ужасы','фантастика','фэнтези','мультфильм','анимация',
+  'документальный','исторический','детектив','криминал','мелодрама','приключения','семейный','музыка','биография','спорт','военный','вестерн','мюзикл','хоррор','драмеди'
+];
+
+document.getElementById('kiBtn').addEventListener('click', async () => {
+  const title = form.title.value.trim();
+  if (!title) { setStatus('Erst einen Titel eintragen, dann KI-Magie', true); return; }
+  const btn = document.getElementById('kiBtn');
+  btn.disabled = true;
+  setStatus('🪄 Suche mit Brave: „' + title + ' смотреть онлайн"…');
+  try {
+    const q = title + ' смотреть онлайн';
+    const res = await fetch(EDGE_URL + '?q=' + encodeURIComponent(q));
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || ('HTTP ' + res.status));
+    }
+    const data = await res.json();
+    const results = data.results ?? [];
+    if (!results.length) { setStatus('Keine Treffer gefunden', true); return; }
+
+    // Heuristik: Text der Treffer nach Jahr, Rating und Genre durchsuchen
+    const text = results.map(r => (r.title || '') + ' ' + (r.description || '')).join(' ');
+    const updates = {};
+    if (!form.year.value) {
+      const ym = text.match(/\b(19|20)\d{2}\b/);
+      if (ym) { updates.year = ym[0]; form.year.value = ym[0]; }
+    }
+    if (!form.rating.value) {
+      const rm = text.match(/(?:рейтинг|Кинопоиск|IMDb|кинопоиск|imdb)[^0-9]{0,15}([0-9](?:[.,][0-9])?)/i)
+        || text.match(/\b([0-9],[0-9])\b/);
+      if (rm) { updates.rating = rm[1].replace(',', '.'); form.rating.value = updates.rating; }
+    }
+    if (!form.genre.value) {
+      const found = GENRES.find(g => new RegExp('(^|[^а-я])' + g, 'i').test(text));
+      if (found) { updates.genre = found[0].toUpperCase() + found.slice(1); form.genre.value = updates.genre; }
+    }
+    if (!form.link.value) {
+      // Link-Muster: „%titel% смотреть онлайн" -> bester Treffer
+      form.link.value = results[0].url;
+      updates.link = results[0].url;
+    }
+    const filled = Object.keys(updates).length
+      ? 'Ergänzt: ' + Object.keys(updates).join(', ')
+      : 'Keine fehlenden Felder gefunden — alles schon gefüllt';
+    setStatus(filled + ' (' + results.length + ' Brave-Treffer)');
+  } catch (err) {
+    setStatus('KI-Magie fehlgeschlagen: ' + err.message, true);
+  } finally {
+    btn.disabled = false;
+  }
+});
+
+load();
+</script>
+</body>
+</html>
