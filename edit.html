@@ -46,7 +46,8 @@
   <div id="btns">
     <a class="back guest" href="login.html">🔑 Zum Speichern anmelden</a>
     <button type="submit" class="iconbtn primary auth" title="Speichern">💾 Speichern</button>
-    <button type="button" class="iconbtn" id="kiBtn" title="Fehlende Felder mit Kinopoisk.dev ergänzen">🪄 KI-Magie</button>
+    <button type="button" class="iconbtn" id="kiBtn" title="Fehlende Felder ergänzen (Kinopoisk, Brave als Reserve)">🪄 KI-Magie</button>
+    <button type="button" class="iconbtn" id="braveBtn" title="Brave force: Film über Brave Search suchen" aria-label="Brave force">🦁</button>
   </div>
 </form>
 <script src="config.js"></script>
@@ -129,61 +130,84 @@ form.addEventListener('submit', async e => {
 
 /* ---------- KI-Magie: fehlende Filmdaten mit Kinopoisk.dev ergänzen ---------- */
 
-document.getElementById('kiBtn').addEventListener('click', async () => {
+document.getElementById('kiBtn').addEventListener('click', () => kiMagie(false));
+document.getElementById('braveBtn').addEventListener('click', () => kiMagie(true));
+
+// Kinopoisk über die Edge Function; ohne movieIds sucht sie selbst nach Titel und Jahr
+async function kinopoiskSearch(token, body) {
+  const headers = {
+    apikey: SUPABASE_KEY,
+    Authorization: 'Bearer ' + token,
+    'Content-Type': 'application/json'
+  };
+  // Ohne eigenen Key nimmt die Edge Function ihr Secret
+  if (settings.kinopoiskKey) headers['x-kinopoisk-key'] = settings.kinopoiskKey;
+  const res = await fetch(SUPABASE_URL + '/functions/v1/kinopoisk-search', {
+    method: 'POST',
+    headers,
+    body: JSON.stringify(body)
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
+  return data;
+}
+
+// Kinopoisk-IDs aus den Brave-Treffern
+async function braveMovieIds(title, year) {
+  const braveQuery = title + (year ? ' ' + year : '') + ' site:kinopoisk.ru';
+  const braveRes = await fetch(EDGE_URL + '?q=' + encodeURIComponent(braveQuery), {
+    headers: braveHeaders(settings.braveKey)
+  });
+  const braveData = await braveRes.json().catch(() => ({}));
+  if (!braveRes.ok) throw new Error(braveData.error || 'Brave Search HTTP ' + braveRes.status);
+
+  const movieIds = [...new Set((braveData.results || []).flatMap(result => {
+    try {
+      const url = new URL(result.url);
+      const pathParts = url.pathname.split('/').filter(Boolean);
+      const filmId = pathParts[1] || '';
+      const isNumericId = filmId.length > 0 && [...filmId].every(char => char >= '0' && char <= '9');
+      if ((url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
+        && pathParts.length === 2 && pathParts[0] === 'film' && isNumericId) {
+        return [filmId];
+      }
+    } catch {}
+    return [];
+  }))].slice(0, 8);
+  if (!movieIds.length) throw new Error('Brave hat keinen passenden Kinopoisk-Film-Link gefunden');
+  return movieIds;
+}
+
+async function kiMagie(forceBrave) {
   const title = form.title.value.trim();
   if (!title) { setStatus('Erst einen Titel eintragen', true); return; }
-  if (!settings.kinopoiskKey) {
-    setStatus('Bitte zuerst den Kinopoisk-API-Key in den Einstellungen eintragen', true);
-    return;
-  }
 
-  const btn = document.getElementById('kiBtn');
-  btn.disabled = true;
-  setStatus('🪄 Suche bei Kinopoisk.dev: „' + title + '“…');
+  const buttons = [document.getElementById('kiBtn'), document.getElementById('braveBtn')];
+  buttons.forEach(b => b.disabled = true);
 
   try {
     const token = await accessToken();
     if (!token) throw new Error('Bitte zuerst anmelden');
 
-    const searchYear = form.year.value.trim();
-    const braveQuery = title + (searchYear ? ' ' + searchYear : '') + ' site:kinopoisk.ru';
-    const braveRes = await fetch(EDGE_URL + '?q=' + encodeURIComponent(braveQuery), {
-      headers: braveHeaders(settings.braveKey)
-    });
-    const braveData = await braveRes.json().catch(() => ({}));
-    if (!braveRes.ok) throw new Error(braveData.error || 'Brave Search HTTP ' + braveRes.status);
+    const year = form.year.value.trim() || null;
+    let data = null;
+    if (!forceBrave) {
+      setStatus('🪄 Suche bei Kinopoisk: „' + title + '“…');
+      data = await kinopoiskSearch(token, { title, year });
+    }
+    const useBrave = !data?.movie;
+    if (useBrave) {
+      setStatus('🦁 Suche über Brave: „' + title + '“…');
+      const movieIds = await braveMovieIds(title, year);
+      // Die Edge Function erlaubt nur eine Anfrage alle 2 Sekunden
+      if (!forceBrave) await new Promise(resolve => setTimeout(resolve, 2100));
+      data = await kinopoiskSearch(token, { title, year, movieIds });
+    }
 
-    const movieIds = [...new Set((braveData.results || []).flatMap(result => {
-      try {
-        const url = new URL(result.url);
-        const pathParts = url.pathname.split('/').filter(Boolean);
-        const filmId = pathParts[1] || '';
-        const isNumericId = filmId.length > 0 && [...filmId].every(char => char >= '0' && char <= '9');
-        if ((url.hostname === 'kinopoisk.ru' || url.hostname.endsWith('.kinopoisk.ru'))
-          && pathParts.length === 2 && pathParts[0] === 'film' && isNumericId) {
-          return [filmId];
-        }
-      } catch {}
-      return [];
-    }))].slice(0, 8);
-    if (!movieIds.length) throw new Error('Brave hat keinen passenden Kinopoisk-Film-Link gefunden');
-
-    setStatus('Brave hat ' + movieIds.length + ' Kinopoisk-Treffer gefunden — prüfe Filmjahr…');
-    const res = await fetch(SUPABASE_URL + '/functions/v1/kinopoisk-search', {
-      method: 'POST',
-      headers: {
-        apikey: SUPABASE_KEY,
-        Authorization: 'Bearer ' + token,
-        'Content-Type': 'application/json',
-        'x-kinopoisk-key': settings.kinopoiskKey
-      },
-      body: JSON.stringify({ title, year: searchYear || null, movieIds })
-    });
-
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
     const movie = data.movie;
     if (!movie) { setStatus(data.error || 'Kein passender Film bei Kinopoisk gefunden', true); return; }
+    const source = useBrave ? 'Brave' : 'Kinopoisk';
+    const found = (movie.name || movie.alternativeName || title) + (movie.year ? ' (' + movie.year + ')' : '') + ', ID ' + movie.id;
 
     const updates = [];
     const setIfEmpty = (field, value) => {
@@ -200,16 +224,16 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     setIfEmpty('link', movie.id ? 'https://www.kinopoisk.ru/film/' + movie.id + '/' : '');
 
     if (updates.length) {
-      setStatus('Ergänzt: ' + updates.join(', ') + ' ✔ — Kinopoisk: ' + (movie.name || movie.alternativeName || title));
+      setStatus('Ergänzt: ' + updates.join(', ') + ' ✔ — ' + source + ': ' + found);
     } else {
-      setStatus('Keine leeren Felder gefunden. Kinopoisk-Treffer: ' + (movie.name || title));
+      setStatus('Keine leeren Felder. ' + source + '-Treffer: ' + found);
     }
   } catch (err) {
     setStatus('Kinopoisk-Suche fehlgeschlagen: ' + err.message, true);
   } finally {
-    btn.disabled = false;
+    buttons.forEach(b => b.disabled = false);
   }
-});
+}
 
 load();
 </script>
