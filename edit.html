@@ -183,7 +183,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw new Error(data.error || 'HTTP ' + res.status);
     const movie = data.movie;
-    if (!movie) { setStatus('Kein passender Film bei Kinopoisk gefunden', true); return; }
+    if (!movie) { setStatus(data.error || 'Kein passender Film bei Kinopoisk gefunden', true); return; }
 
     const updates = [];
     const setIfEmpty = (field, value) => {
@@ -196,7 +196,7 @@ document.getElementById('kiBtn').addEventListener('click', async () => {
     setIfEmpty('year', movie.year);
     setIfEmpty('director', (movie.director || []).join(', '));
     setIfEmpty('genre', (movie.genres || []).map(g => g.name).filter(Boolean).join(', '));
-    setIfEmpty('rating', movie.rating?.kp);
+    setIfEmpty('rating', Number(movie.rating?.kp) > 0 ? movie.rating.kp : null);
     setIfEmpty('link', movie.id ? 'https://www.kinopoisk.ru/film/' + movie.id + '/' : '');
 
     if (updates.length) {

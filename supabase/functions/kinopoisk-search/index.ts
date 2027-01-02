@@ -78,7 +78,7 @@ Deno.serve(async (req: Request) => {
       docs = Array.isArray(searchData.docs) ? searchData.docs : [];
       if (!docs.length) return json({ movie: null, results: [] });
 
-      const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\\p{L}\\p{N}]+/gu, " ").trim();
+      const normalized = (value: string) => value.toLocaleLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
       const wanted = normalized(title);
       const titleMatches = (m: any) => {
         const variants = [
@@ -130,14 +130,16 @@ Deno.serve(async (req: Request) => {
     }
 
     if (!movie) {
+      // Fehlgeschlagene Abrufe (z.B. falscher Key, Limit) nicht als "falsches Jahr" melden
+      if (lastDetailStatus) {
+        return json({ error: "Kinopoisk-Details HTTP " + lastDetailStatus }, lastDetailStatus === 429 ? 429 : 502);
+      }
       return json({
         movie: null,
         error: year
           ? `Kein Kinopoisk-Treffer aus dem Jahr ${year} gefunden. Bitte Suchergebnis prüfen.`
-          : lastDetailStatus
-            ? "Kinopoisk-Details HTTP " + lastDetailStatus
-            : "Kein gültiger Kinopoisk-Film gefunden.",
-      }, lastDetailStatus === 429 ? 429 : 200);
+          : "Kein gültiger Kinopoisk-Film gefunden.",
+      });
     }
 
     const directors = (movie.persons || [])
